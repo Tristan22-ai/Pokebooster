@@ -1,3 +1,4 @@
+
 name: Build PokeBooster APK
 
 on:
@@ -13,11 +14,21 @@ jobs:
 
       - name: Extract project
         run: |
-          mkdir extracted
-          unzip -q ./*.zip -d extracted
-          PROJECT_DIR=$(find extracted -name settings.gradle.kts -printf '%h\n' | head -n 1)
-          echo "PROJECT_DIR=$PROJECT_DIR" >> $GITHUB_ENV
-          test -n "$PROJECT_DIR"
+          mkdir -p extracted
+          ZIP_FILE=$(find . -maxdepth 1 -name "*.zip" -print -quit)
+          if [ -z "$ZIP_FILE" ]; then
+            echo "Aucun fichier ZIP trouvé à la racine du dépôt."
+            exit 1
+          fi
+          unzip -q "$ZIP_FILE" -d extracted
+          SETTINGS_FILE=$(find extracted -type f \( -name settings.gradle -o -name settings.gradle.kts \) -print -quit)
+          if [ -z "$SETTINGS_FILE" ]; then
+            echo "Fichier settings.gradle introuvable."
+            exit 1
+          fi
+          PROJECT_DIR=$(dirname "$SETTINGS_FILE")
+          echo "PROJECT_DIR=$PROJECT_DIR" >> "$GITHUB_ENV"
+          echo "Projet trouvé dans : $PROJECT_DIR"
 
       - name: Set up Java
         uses: actions/setup-java@v4
@@ -27,17 +38,27 @@ jobs:
 
       - name: Set up Android SDK
         uses: android-actions/setup-android@v3
+        with:
+          packages: platform-tools
 
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.9'
 
       - name: Build APK
         run: |
           cd "$PROJECT_DIR"
-          gradle :app:assembleDebug
+          if [ -f gradlew ]; then
+            chmod +x gradlew
+            ./gradlew :app:assembleDebug
+          else
+            gradle :app:assembleDebug
+          fi
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
           name: PokeBooster-debug-apk
           path: ${{ env.PROJECT_DIR }}/app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
